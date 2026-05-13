@@ -1,0 +1,27 @@
+#评估器训练配置
+name: evaluator
+lr: 1e-4
+
+pos_enc_multires: [10,4,-1]
+
+train:
+  batch_size: 1024   # 训练批次大小
+#  num_workers: 4
+  num_workers: 0  # 0 表示单线程读取数据
+  num_epochs: 3000  # 训练总轮数
+  log_step: 100    # 每隔100步打印一次Loss
+
+dataset:
+  name: DexGraspNetEvaluatorDataset
+  robot_name: inspire_hand
+  data_file: evaluator_train.pt
+  normalize_x: true    # 是否将关节角度归一化到 [-1, 1] 的区间（有利于神经网络收敛）
+  normalize_x_trans: false   # 是否对平移量进行归一化（通常保持真实的物理坐标体系，设为 false）
+  urdf_root: ./data/urdf
+  object_root: /home/shu5/wxy/DexDiffuser_inspire5/data
+  data_root: /home/shu5/wxy/DexDiffuser_inspire5/data
+
+visualizer:
+  visualize: false
+
+

@@ -1,0 +1,50 @@
+#抓取生成训练配置
+# task: pose generation
+name: grasp_gen_ur
+lr: 1e-4
+eval_interval: 1   # 每隔多少个 Epoch 对模型进行一次内部评估
+eval_visualize: 1  # 评估时是否尝试生成一些姿态
+
+train:
+  batch_size: 1024  # 训练批次大小,由于Inspire数据量只有7.6万,用16384会导致更新步数极少,修改为2048。
+#  num_workers: 4
+  num_workers: 0    # 0 表示单线程读取数据
+  num_epochs: 3000  # 总训练轮数,如果 batch_size 改小了,这里需要相应增加,以保证模型能学够5万步。
+  log_step: 100
+
+test:
+  epoch: null      # 测试时读取特定 epoch 的权重文件（null 表示自动读取最新保存的 model.pth）
+  batch_size: 1    # 测试时每次喂给模型几个物体进行生成
+  num_workers: 0
+
+dataset:
+  # name: DexGraspNetSamplerAllegro
+  name: DexGraspNetSamplerInspire
+  normalize_x: true         # 是否将关节角度归一化到 [-1, 1] 的区间（有利于神经网络收敛） 
+  normalize_x_trans: false  # 是否对平移量进行归一化（通常保持真实的物理坐标体系，设为 false）
+  desc: '[MultiDex ShadowHand] -- dataset used for grasp pose generation condition on 3D object'
+  modeling_keys: ['allDoFs']
+  num_points: 2048          # 如果特征提取用的是 PointNet，指定采样物体表面 2048 个点云
+  frame_interval_train: 5   # （主要用于连续视频帧/时序抓取，当前静态抓取任务中作用不大）
+  frame_interval_test: 10
+  device: cuda
+  use_color: false          # 视觉特征是否包含 RGB 颜色信息（3D 抓取通常只看几何形状）
+  use_normal: false         # 视觉特征是否包含表面法向量
+  is_downsample: true       # 是否对过密的原始点云进行下采样，以节省显存
+  robot_name: inspire_hand
+  urdf_root: ./data/urdf
+  object_root: /home/shu5/wxy/DexDiffuser_inspire5/data
+  data_root: /home/shu5/wxy/DexDiffuser_inspire5/data
+
+  train_transforms: ['NumpyToTensor']
+  test_transforms: ['NumpyToTensor']
+  transform_cfg: {}
+
+visualizer:
+  name: GraspGenURVisualizer
+  ksample: 1             # 测试时，为同一个物体生成 k 个不同的抓取姿态
+  vis_denoising: false   # 是否将扩散模型从纯噪声到手掌的 100 步去噪过程做成动图保存（会非常耗时）
+  save_mesh: false       # 是否将生成的抓取直接以 3D .obj/.stl 格式保存到硬盘
+  ## visualization config used in training
+  visualize: false       # 是否在训练期间开启边训练边画图（设为 false 可大幅提高训练速度）
+  interval: 20           # 如果开启了可视化，每隔 20 个 Epoch 画一次图

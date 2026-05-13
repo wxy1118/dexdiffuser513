@@ -1,0 +1,100 @@
+# 任务宏观配置
+task:
+  useStage: False          # 是否在环境中加载默认的地面/舞台
+  useSlider: False         # 是否使用滑动条（通常用于UI调试）
+  useGroundTruth: False    # 是否使用真实的物体状态位姿（在此处影响不大）
+
+# 仿真环境（Environment）配置
+env:
+  env_name: "grasp"        # 任务名称
+  numTrain: 6              # 默认的并行环境数量（但在代码中通常会被动态覆盖为 200）
+  numObservations: 50      # 强化学习相关：状态观测空间的维度
+  numActions: 9            # 强化学习相关：动作空间的维度
+  envSpacing: 1.0          # 极其重要：每个并行仿真环境之间的空间距离。防止相邻的两个手互相干涉
+  maxEpisodeLength: 256    # 每个回合的最大步数（超过此步数环境重置）
+  actionSpeedScale: 20     # 动作执行的速度缩放因子
+  enableDebugVis: False    # 是否开启调试可视化（如显示接触点的受力线圈）
+
+  # 接触与碰撞检测
+  contactBufferSize: 9999      # 接触缓冲区的最大容量
+  contactMovingThreshold: 0.1  # 接触移动阈值
+
+  # 点云与视觉特征（如果你的测试不依赖实时点云，这些参数不会被激活）
+  pointFeatureDim: 512
+  objPointDownsampleNum: 2048  # 物体表面采样的点云数量
+  handPointDownsampleNum: 64   # 手部采样的点云数量
+  pointNetLR: 0.0001
+  visualizePointcloud: False   # 是否可视化点云
+
+  # 相机与渲染配置
+  enableCameraSensors: False   # 是否开启相机传感器渲染（设为 False 可大幅提升纯物理测试的计算速度）
+  depth_bar: 10
+  map_dis_bar: 0.1
+  moving_pc_mode: False
+
+  driveMode: "pos"             # 机械手关节的驱动模式："pos" 代表位置控制（给予目标角度），"effort" 则是力矩控制
+  clipObservations: 5.0        # 截断异常的观测值，防止网络爆炸
+  clipActions: 1.0             # 限制动作输出的幅度范围
+
+  asset:
+    assetRoot: "envs/assets"   # 模型文件的根目录
+    AssetNumTrain: 1
+    trainObjAssets:            # 默认加载的测试物体（会被 test_split.txt 动态覆盖）
+      0:
+        name: 0
+        path: object_to_grasp/apple/apple.urdf
+
+# 物理引擎（PhysX）底层计算配置
+sim:
+  substeps: 2                  # 每个环境步执行 2 次物理子步更新（提高碰撞精度）
+  physx:
+    num_threads: 4             # PhysX 求解器使用的 CPU 线程数
+    solver_type: 1             # 1 代表 TGS (Temporal Gauss-Seidel)，比 PGS (0) 精度更高、更防穿模
+    num_position_iterations: 8 # 位置迭代次数：数值越大，物理引擎在解决穿模时算得越精细（通常 4-8）
+    num_velocity_iterations: 0 # 速度迭代次数
+    contact_offset: 0.002      # 接触偏移量（2毫米）：物体靠近到这个距离时就开始计算碰撞，防止直接穿透
+    rest_offset: 0.0           # 静止偏移量
+    bounce_threshold_velocity: 0.2 # 弹力阈值：低于此速度的碰撞不会反弹
+    max_depenetration_velocity: 1000.0 # 最大反穿透速度（当发生穿模时，物理引擎把两物体弹开的最大速度。值太大容易爆炸飞出）
+    default_buffer_size_multiplier: 5.0
+  flex:                        # Flex 引擎配置（如果你用的默认是 PhysX，这部分不会生效）
+    num_outer_iterations: 5
+    num_inner_iterations: 20
+    warm_start: 0.8
+    relaxation: 0.75
+
+# 被抓取物体的物理属性
+object:
+  density: 10000               # 密度（kg/m^3）。值设得很大是为了让物体更重，不会轻易被碰飞
+  damping:
+    linear: 10                 # 线性空气阻尼：防止物体像在太空中一样无止境地飘走
+    angular: 100               # 角阻尼：防止物体在空中疯狂自转
+  shape:
+    friction: 10.              # 表面摩擦系数：10.0 是极高的摩擦力，模拟类似粗糙橡胶表面的抓地力
+
+# 机械手（Agent）的物理属性
+agent:
+  density: 10000               # 机械手材质密度
+  dof_props:                   # PD 控制器参数（决定了手的“软硬”程度）
+    stiffness: 400.0           # ❗刚度（P增益）：抵抗形变的能力。400 是中等偏硬。遇到严重穿模时可能需要调低。
+    velocity: 0.8              # 速度限制
+    damping: 400.0             # ❗阻尼（D增益）：抵抗运动的速度，防止手指像弹簧一样震荡。
+  shape:
+    friction: 10.              # 手指表面的极高摩擦系数，确保只要捏住就不会轻易滑落
+
+# 核心判定逻辑：抗干扰暴力测试策略
+eval_policy:
+  init:
+    steps: 200                 # 静置步数：手部合拢后，先让物理引擎空跑 200 步，让抓取姿势达到稳定平衡状态，再开始推
+  dynamic:
+    directions:                # 施加外力的 6 个笛卡尔空间方向
+      0: [1., 0., 0.]          # +X 方向
+      1: [-1., 0., 0.]         # -X 方向
+      2: [0., 1., 0.]          # +Y 方向
+      3: [0., -1., 0.]         # -Y 方向
+      4: [0., 0., 1.]          # +Z 方向 (向上拔)
+      5: [0., 0., -1.]         # -Z 方向 (向下砸)
+    num_steps: 50              # 推击持续时间：每个方向连续施加 50 步的力
+    magnitude_per_volume: 5000. # ❗推力大小基数：因为鞋子和苹果体积不同，推力是按 (基数 * 体积) 计算的。5000 是一股极大的力。
+  error:
+    distance: 0.02             # ❗生死判定线（2厘米）：测试后物体离开初始位置的距离小于 0.02 米，则判定为【抓取成功】。

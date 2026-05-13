@@ -1,0 +1,30 @@
+#推理采样配置
+## config/sample_pn2.yaml
+hydra:
+  run:
+    dir: .
+  output_subdir: null
+
+defaults:
+  - _self_
+  - diffuser: null
+  - model: null
+  - task: null
+
+dataset_name: multidex # ['multidex', 'dexgraspnet', 'egad']
+data_root: /home/shu5/wxy/DexDiffuser_inspire5/data
+
+sampler_bps_ckpt_pth: /home/shu5/wxy/DexDiffuser_inspire5/ckpts/sampler/model_1500.pth
+sampler_pn2_ckpt_pth: pass
+
+evaluator_ckpt_pth: /home/shu5/wxy/DexDiffuser_inspire5/ckpts/evaluator/model_200.pth
+
+eval_dir: outputs
+exp_name: null
+exp_dir: ${exp_name}
+guid_scale: null #[null, 1]
+
+cam_views: [0,1,2,3,4,5,6,7,8,9]
+num_sample: 20
+slurm: false
+gpu: 0
